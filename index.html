@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Eventos del Departamento – Buscador y Filtros</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg: 248 249 252; }
+    body { font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, 'Helvetica Neue', Arial, 'Noto Sans', 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol'; }
+    .glass { backdrop-filter: blur(8px); background: rgba(255,255,255,.7); }
+    .card { box-shadow: 0 10px 25px rgba(15, 23, 42, .08); }
+    .chip { @apply rounded-full px-3 py-1 text-xs font-semibold border; }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-slate-100 to-slate-200 text-slate-800">
+  <header class="sticky top-0 z-10 glass border-b border-white/60">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex items-center gap-3">
+      <div class="w-9 h-9 rounded-2xl bg-white/80 grid place-content-center shadow">
+        <span class="text-xl">📅</span>
+      </div>
+      <div class="flex-1">
+        <h1 class="text-lg sm:text-xl font-bold">Calendario de Eventos</h1>
+        <p class="text-xs sm:text-sm text-slate-600">Buscar, filtrar y ordenar aniversarios y fiestas patronales</p>
+      </div>
+      <button id="btnExport" class="hidden sm:inline-flex rounded-2xl px-3 py-2 border bg-white hover:bg-slate-50 transition card">Exportar CSV</button>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-6">
+    <!-- Controles -->
+    <section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-4">
+      <div class="card glass rounded-2xl p-3">
+        <label class="text-xs font-semibold">Buscar</label>
+        <input id="q" type="text" placeholder="Localidad o evento" class="mt-1 w-full rounded-xl border px-3 py-2 bg-white/80 focus:outline-none focus:ring-2 focus:ring-slate-300" />
+      </div>
+      <div class="card glass rounded-2xl p-3">
+        <label class="text-xs font-semibold">Mes</label>
+        <select id="mes" class="mt-1 w-full rounded-xl border px-3 py-2 bg-white/80">
+          <option value="">Todos</option>
+        </select>
+      </div>
+      <div class="card glass rounded-2xl p-3">
+        <label class="text-xs font-semibold">Tipo</label>
+        <div class="mt-2 flex items-center gap-3">
+          <label class="inline-flex items-center gap-2"><input id="tAniv" type="checkbox" class="rounded"> <span class="text-sm">Aniversario</span></label>
+          <label class="inline-flex items-center gap-2"><input id="tFiesta" type="checkbox" class="rounded"> <span class="text-sm">Fiestas patronales</span></label>
+        </div>
+      </div>
+      <div class="card glass rounded-2xl p-3 flex items-center justify-between gap-3">
+        <div>
+          <label class="text-xs font-semibold">Orden</label>
+          <select id="orden" class="mt-1 w-full rounded-xl border px-3 py-2 bg-white/80">
+            <option value="prox">Próximos primero</option>
+            <option value="mes">Por mes</option>
+            <option value="localidad">Por localidad</option>
+          </select>
+        </div>
+        <div class="pt-5">
+          <label class="inline-flex items-center gap-2"><input id="soloProx" type="checkbox" class="rounded"> <span class="text-sm">Solo próximos 60 días</span></label>
+        </div>
+      </div>
+    </section>
+
+    <div class="flex items-center justify-between mb-3">
+      <div id="resumen" class="text-sm text-slate-600"></div>
+      <button id="btnClear" class="text-sm underline">Limpiar filtros</button>
+    </div>
+
+    <!-- Lista -->
+    <section id="lista" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></section>
+
+    <!-- Pie -->
+    <footer class="mt-10 text-xs text-slate-500">
+      <p>Para editar los datos: abre el archivo y modifica el arreglo <code>EVENTOS</code>. También podés pegar tus datos en CSV con las columnas: Localidad, Fecha (DD/MM), Evento.</p>
+    </footer>
+  </main>
+
+  <script>
+    // --- Datos (podés agregar, quitar o editar) ---
+    // Un registro por evento (si una localidad tiene 2 eventos, van como 2 objetos)
+    const EVENTOS = [
+      { localidad: 'Calchín', fecha: '15/10', evento: 'Aniversario y Fiestas Patronales' },
+      { localidad: 'Calchín Oeste', fecha: '05/09', evento: 'Aniversario' },
+      { localidad: 'Calchín Oeste', fecha: '30/08', evento: 'Fiestas Patronales' },
+      { localidad: 'Capilla del Carmen', fecha: '26/11', evento: 'Aniversario' },
+      { localidad: 'Capilla del Carmen', fecha: '16/07', evento: 'Fiestas Patronales' },
+      { localidad: 'Carrilobo', fecha: '15/08', evento: 'Aniversario y Patronales' },
+      { localidad: 'Colazo', fecha: '04/10', evento: 'Fiestas Patronales y Aniversario' },
+      { localidad: 'Colonia Videla', fecha: '24/10', evento: 'Aniversario y Fiestas Patronales' },
+      { localidad: 'Costa Sacate', fecha: '08/09', evento: 'Aniversario y Patronales' },
+      { localidad: 'Impira', fecha: '24/09', evento: 'Aniversario y Patronales' },
+      { localidad: 'Laguna Larga', fecha: '30/11', evento: 'Aniversario' },
+      { localidad: 'Laguna Larga', fecha: '06/10', evento: 'Fiestas Patronales' },
+      { localidad: 'Las Junturas', fecha: '12/10', evento: 'Aniversario' },
+      { localidad: 'Las Junturas', fecha: '15/08', evento: 'Fiestas Patronales' },
+      { localidad: 'Los Chañaritos', fecha: '24/11', evento: 'Fiestas Patronales' },
+      { localidad: 'Luque', fecha: '19/11', evento: 'Aniversario' },
+      { localidad: 'Luque', fecha: '31/07', evento: 'Fiestas Patronales San Ignacio de Loyola' },
+      { localidad: 'Manfredi', fecha: '10/10', evento: 'Aniversario' },
+      { localidad: 'Manfredi', fecha: '16/06', evento: 'Fiestas Patronales' },
+      { localidad: 'Matorrales', fecha: '14/12', evento: 'Aniversario' },
+      { localidad: 'Matorrales', fecha: '13/06', evento: 'Fiestas Patronales' },
+      { localidad: 'Oncativo', fecha: '01/09', evento: 'Aniversario' },
+      { localidad: 'Oncativo', fecha: '15/05', evento: 'Fiestas Patronales San Isidro Labrador' },
+      { localidad: 'Pilar', fecha: '12/10', evento: 'Aniversario y Patronales' },
+      { localidad: 'Pozo del Molle', fecha: '04/04', evento: 'Aniversario' },
+      { localidad: 'Pozo del Molle', fecha: '08/09', evento: 'Fiestas Patronales Inmaculado Corazón de María' },
+      { localidad: 'Rincón', fecha: '26/09', evento: 'Aniversario' },
+      { localidad: 'Rincón', fecha: '29/06', evento: 'Fiestas Patronales Santo Patrono San Pablo' },
+      { localidad: 'Río Segundo', fecha: '13/07', evento: 'Aniversario' },
+      { localidad: 'Río Segundo', fecha: '11/02', evento: 'Fiestas Patronales' },
+      { localidad: 'Santiago Temple', fecha: '15/08', evento: 'Aniversario' },
+      { localidad: 'Santiago Temple', fecha: '13/06', evento: 'Fiestas Patronales' },
+      { localidad: 'Villa del Rosario', fecha: '27/01', evento: 'Aniversario' },
+      { localidad: 'Villa del Rosario', fecha: '01/10', evento: 'Fiestas Patronales (primer domingo de octubre de cada año)' },
+    ];
+
+    // --- Utilidades ---
+    const hoy = new Date();
+    const year = hoy.getFullYear();
+    const meses = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+
+    function parseDM(fecha) {
+      const [d, m] = fecha.split('/').map(Number);
+      return new Date(year, m - 1, d);
+    }
+
+    function normalizar(e) {
+      const tipo = e.evento.toLowerCase();
+      return {
+        ...e,
+        fechaDate: parseDM(e.fecha),
+        mes: parseDM(e.fecha).getMonth() + 1,
+        tipoAniv: /aniversario/.test(tipo),
+        tipoFiesta: /fiesta/.test(tipo) || /patronal/.test(tipo)
+      };
+    }
+
+    const DATA = EVENTOS.map(normalizar);
+
+    // --- Controles dinámicos ---
+    const mesSel = document.getElementById('mes');
+    meses.forEach((m, i) => {
+      const op = document.createElement('option');
+      op.value = String(i+1).padStart(2,'0');
+      op.textContent = `${String(i+1).padStart(2,'0')} – ${m}`;
+      mesSel.appendChild(op);
+    });
+
+    // --- Render ---
+    const $lista = document.getElementById('lista');
+    const $q = document.getElementById('q');
+    const $tAniv = document.getElementById('tAniv');
+    const $tFiesta = document.getElementById('tFiesta');
+    const $orden = document.getElementById('orden');
+    const $soloProx = document.getElementById('soloProx');
+    const $resumen = document.getElementById('resumen');
+
+    function filtrar() {
+      const q = $q.value.trim().toLowerCase();
+      const mesVal = document.getElementById('mes').value;
+      const fAniv = $tAniv.checked;
+      const fFiesta = $tFiesta.checked;
+      const onlyNext = $soloProx.checked;
+
+      let arr = DATA.filter(e => {
+        const texto = (e.localidad + ' ' + e.evento).toLowerCase();
+        let ok = true;
+        if (q) ok &&= texto.includes(q);
+        if (mesVal) ok &&= String(e.mes).padStart(2,'0') === mesVal;
+        if (fAniv || fFiesta) {
+          ok &&= (fAniv && e.tipoAniv) || (fFiesta && e.tipoFiesta);
+        }
+        if (onlyNext) {
+          const dias = diasHasta(e.fechaDate);
+          ok &&= dias >= 0 && dias <= 60;
+        }
+        return ok;
+      });
+
+      const ord = $orden.value;
+      if (ord === 'prox') {
+        arr.sort((a,b) => diasHasta(a.fechaDate) - diasHasta(b.fechaDate));
+      } else if (ord === 'mes') {
+        arr.sort((a,b) => a.mes - b.mes || a.localidad.localeCompare(b.localidad));
+      } else if (ord === 'localidad') {
+        arr.sort((a,b) => a.localidad.localeCompare(b.localidad) || a.mes - b.mes);
+      }
+
+      renderLista(arr);
+      $resumen.textContent = `${arr.length} eventos mostrados`;
+    }
+
+    function diasHasta(fecha) {
+      // si el evento ya pasó este año, considerar el próximo año
+      const f = new Date(fecha);
+      const hoy0 = new Date(year, hoy.getMonth(), hoy.getDate());
+      if (f < hoy0) f.setFullYear(year + 1);
+      const diff = (f - hoy0) / (1000 * 60 * 60 * 24);
+      return Math.round(diff);
+    }
+
+    function renderLista(arr) {
+      $lista.innerHTML = '';
+      if (!arr.length) {
+        $lista.innerHTML = `<div class="text-sm text-slate-500">No hay resultados con esos filtros.</div>`;
+        return;
+      }
+      for (const e of arr) {
+        const d = String(e.fechaDate.getDate()).padStart(2,'0');
+        const m = String(e.fechaDate.getMonth()+1).padStart(2,'0');
+        const dias = diasHasta(e.fechaDate);
+        const soon = dias >= 0 && dias <= 60;
+        const card = document.createElement('article');
+        card.className = 'card rounded-2xl p-4 bg-white';
+        card.innerHTML = `
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-lg">${e.localidad}</h3>
+            <span class="text-xs border rounded-full px-2 py-1">${d}/${m}</span>
+          </div>
+          <p class="mt-2 text-sm">${e.evento}</p>
+          <div class="mt-3 flex items-center gap-2 text-xs"> 
+            ${e.tipoAniv ? '<span class="chip border-slate-300">Aniversario</span>' : ''}
+            ${e.tipoFiesta ? '<span class="chip border-slate-300">Fiestas patronales</span>' : ''}
+            ${soon ? '<span class="chip border-amber-300">⏳ Próximo</span>' : ''}
+          </div>
+        `;
+        $lista.appendChild(card);
+      }
+    }
+
+    // --- Export CSV ---
+    function exportCSV() {
+      const cols = ['Localidad','Fecha','Evento'];
+      const rows = EVENTOS.map(e => [e.localidad, e.fecha, e.evento]);
+      const csv = [cols.join(','), ...rows.map(r => r.map(v => '"' + String(v).replaceAll('"','""') + '"').join(','))].join('\n');
+      const blob = new Blob([csv], {type: 'text/csv;charset=utf-8;'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'eventos.csv'; a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // --- Eventos UI ---
+    [$q, mesSel, $tAniv, $tFiesta, $orden, $soloProx].forEach(el => el.addEventListener('input', filtrar));
+    document.getElementById('btnClear').addEventListener('click', () => {
+      $q.value=''; mesSel.value=''; $tAniv.checked=false; $tFiesta.checked=false; $orden.value='prox'; $soloProx.checked=false; filtrar();
+    });
+    document.getElementById('btnExport').addEventListener('click', exportCSV);
+
+    // Primera carga
+    filtrar();
+  </script>
+</body>
+</html>
